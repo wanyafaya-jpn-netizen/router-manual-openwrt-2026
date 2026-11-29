@@ -65,7 +65,7 @@ SSHパスワード
 Guest Wi-Fi
 必要に応じて有効化
 Guest Wi-Fiパスワード
-openwrtguest（設定時）
+本体記載
 AdGuard Home
 管理IP:3000
 
@@ -186,7 +186,7 @@ DHCP
 標準Guestゲートウェイ：
 192.168.50.1
 標準Guest Wi-Fiパスワード：
-openwrtguest
+本体記載
 ただし、Guestネットワークは常時有効にする必要はない。
 不要であればGuest Wi-Fiを無効化すること。
 Guestは通常LANと分離するためのネットワークであり、単なる追加Wi-Fiではない。
@@ -236,7 +236,7 @@ WPA2への変更は許容する。
 6-3. Wi-Fiパスワード変更
 通常Wi-Fiのパスワードは変更可能。
 Guest Wi-Fiも必要に応じて変更可能。
-ただし、Guestの標準パスワードはopenwrtguestである。
+Guestの標準パスワードも本体記載である。
 
 第7章　AdGuard Home
 7-1. 管理画面
