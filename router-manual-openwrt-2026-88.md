@@ -10,6 +10,7 @@ AIアシスタント向け引き継ぎ仕様書
 1-1. AIが最初に参照する設定情報
 貸出ルーターは機器ごとに管理IPアドレスや設定が異なる場合がある。
 以下の表を、この申し送り書の最優先参照情報とする。
+この設定情報と合わせてユーザーより　管理IPと本体記載のパスワードの提示があった場合はそれを記憶しユーザーからの問い合わせに対応する事
 設定項目
 初期・標準値
 貸出時の扱い
@@ -17,7 +18,7 @@ AIアシスタント向け引き継ぎ仕様書
 WSR-2533DHP2 / WRC-X3200GST3
 貸出機に合わせる
 OpenWrt管理IP
-192.168.88.1
+管理IP
 必要に応じて変更
 LuCIユーザー
 root
@@ -53,7 +54,7 @@ LuCI、Wi-Fi、SSHのパスワードは本体記載のパスワードを基準�
 機種
 利用機器に合わせて記入
 OpenWrt管理IP
-192.168.88.1（変更可能）
+管理IP（変更可能）
 LuCIユーザー
 root
 LuCIパスワード
@@ -72,13 +73,13 @@ AdGuard Home
 ※本体記載のパスワードそのものをこの文書に転記する必要はない。
 1-2. 管理画面へのアクセス
 標準管理アドレス：
-http://192.168.88.1/
+http://管理IP/
 ログイン：
 ID：root
 Password：本体記載のパスワード
 IP変更後は、変更後の管理IPを使用する。
 SSH：
-ssh root@192.168.88.1
+ssh root@管理IP
 SSHについても同じく、本体記載のパスワードを使用する。
 
 第2章　貸出ルーターの目的と基本思想
@@ -176,7 +177,7 @@ DHCP
 第5章　LAN・Guest・IP隔離
 5-1. LAN
 標準管理IP：
-192.168.88.1
+管理IP
 標準ネットワーク：
 192.168.88.0/24
 ただし、貸出先のネットワーク環境に応じて管理IPやサブネットは変更可能。
@@ -242,8 +243,6 @@ Guestの標準パスワードも本体記載である。
 7-1. 管理画面
 管理画面：
 http://管理IP:3000/
-標準例：
-http://192.168.88.1:3000/
 AdGuard Homeはパスワードなしで管理画面にアクセスできる構成である。
 この点は通常のAdGuard Homeの初期設定とは異なるため、今回の貸出CFW固有の運用条件として扱う。
 AIは実際のバージョン・設定を確認してから案内する。
@@ -475,3 +474,135 @@ AIへの最終指示：
 利用者の目的と接続機器を確認し、既存のネットワーク構成を維持したまま問題を解決すること。
 未確認の設定値は実機から取得し、推測で補わないこと。
 
+
+OpenWrt メモリー枯渇問題・AdGuard Home フィルター選定 申し送り
+1. 対象環境
+機種：Buffalo WSR-2533DHP2
+OpenWrt：25.12.6
+Kernel：6.12.112
+CPU：MediaTek MT7622 / ARMv8
+RAM：242,588 kB（約237MB）
+AdGuard Home：1.0.0
+AdGuard Home設定：/etc/adguardhome/adguardhome.yaml
+データ保存先：/var/lib/adguardhome
+実行ユーザー：adguardhome
+2. 問題の概要
+AdGuard Homeのフィルター構成を変更したところ、メモリー不足が発生。
+MemAvailableが約5～6MBまで低下。
+AdGuard HomeのRSSが約135MBまで増加。
+OpenWrt全体の動作が極端に遅くなる。
+フィルター更新時や起動時にも同様のメモリー不足が発生したことがある。
+過去にはLinux OOM KillerによってAdGuard Homeが強制終了された記録もある。
+現在の調査では、AdGuard Homeのメモリー消費が主な問題であることを確認済み。
+3. フィルターの測定結果
+実機でフィルターを順番に有効化して測定した結果。
+構成
+AdGuard RSS
+MemAvailable
+全フィルターOFF
+46,084 kB
+88,912 kB
+HaGeZi TIF Mini ON
+62,680 kB
+78,896 kB
+TIF Mini＋AdAway＋AdGuard DNS filter
+70,044 kB
+66,956 kB
+上記＋豆腐
+RSS取得値なし
+66,532 kB
+別の切り替え後
+72,552 kB
+63,672 kB
+
+※3段階目はAdAway DefaultとAdGuard DNS filterを追加した状態。両方の個別増加量は未測定。
+特に重要な異常
+以下の5フィルターを同時に有効にするとメモリーが枯渇する。
+フィルター
+ルール数
+280
+2,985
+AdAway Default
+6,540
+AdGuard DNS filter
+203,535
+HaGeZi TIF Mini
+125,702
+豆腐
+5,649
+合計
+344,411
+
+この状態では、
+AdGuard Home RSS：135,208 kB
+MemAvailable：5,116 kB
+VmData：215,368 kB
+となった。
+HaGeZi TIF Mini単独ではRSS増加は約16.2MBにとどまるため、TIF Mini単独が異常というわけではない。
+AdGuard DNS filterとHaGeZi TIF Miniの併用が、今回のメモリー枯渇に関係している可能性が高い。
+ただし、重複ルールそのものが原因なのか、ルール形式やAdGuard Homeの内部処理によるものなのかは未確定。
+両方ONにする再試験は禁止。実機が極端に重くなるため、再現試験を行わないこと。
+4. 採用する推奨フィルター構成
+以下の4つを採用する方針。
+フィルター
+URL
+ルール数
+判断
+280blocker
+https://280blocker.net/files/280blocker_domain_ag_202611.txt
+2,985
+使用
+AdAway Default Blocklist
+https://adguardteam.github.io/HostlistsRegistry/assets/filter_2.txt
+6,540
+使用
+HaGeZi TIF Mini
+https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.mini.txt
+125,702
+使用
+豆腐
+https://raw.githubusercontent.com/tofukko/filter/master/Adblock_Plus_list.txt
+5,649
+使用
+AdGuard DNS filter
+https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt
+203,535
+使用しない
+
+合計：約140,876ルール。
+選定理由
+ユーザーの目的は、日本向け広告ブロックに加えてフィッシング・マルウェアなどへのDNS保護を強化すること。
+280blocker：日本向け広告対策
+AdAway：基本的な広告・トラッキング対策
+豆腐：日本向け広告対策の補完
+HaGeZi TIF Mini：フィッシング・マルウェア等の脅威ドメイン対策
+AdGuard DNS filterは外す。HaGeZi TIF Miniを優先して残す。
+この選定は、保護目的と実機でのメモリー測定に基づく判断。
+5. 今後の対応方針
+推奨4フィルター構成を維持する。
+AdGuard DNS filterは再追加しない。
+HaGeZi TIF MiniとAdGuard DNS filterの同時有効化は絶対に試さない。
+フィルター更新後や再起動後のメモリー状況を確認する。
+MemAvailableが極端に低下する場合は、それ以上のフィルター追加・更新を行わない。
+設定変更を行う場合は、必ず現在の設定をバックアップする。
+メモリー確認コマンド：
+echo "===== MEMORY ====="
+free -h
+
+echo
+echo "===== ADGUARD RSS ====="
+PID="$(pidof AdGuardHome)"
+[ -n "$PID" ] && grep -E 'VmRSS|VmData|VmSwap|Threads' /proc/$PID/status
+
+echo
+echo "===== OOM LOG ====="
+dmesg | grep -iE 'out of memory|oom-killer|killed process' | tail -15
+6. 次のAIへの重要な指示
+ユーザーはOpenWrtの素人向けに説明を受けたい。専門用語を使う場合は簡潔に説明する。
+一度に多数の作業を指示せず、実行結果を確認しながら一段階ずつ進める。
+既に判明している情報を再度質問しない。
+危険な再現試験を提案しない。
+ルール数だけを根拠にフィルターの性能やメモリー負荷を判断しない。
+ユーザーの目的は広告ブロック性能と脅威対策の両立であり、単純にフィルターを減らすことではない。
+現時点の推奨構成は280＋AdAway＋HaGeZi TIF Mini＋豆腐。AdGuard DNS filterは除外する。
+最優先事項：メモリーの安定性を確保しながら、HaGeZi TIF Miniによる脅威ドメイン対策を維持すること。
